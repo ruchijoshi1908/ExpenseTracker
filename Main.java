@@ -1,4 +1,9 @@
 
+import com.sun.net.httpserver.*;
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Scanner;
@@ -18,11 +23,14 @@ abstract class Transaction {
         return amount;
     }
 
+    public void setAmount(double amount) {
+        this.amount = amount;
+    }
+
     public String getDescription() {
         return description;
     }
 
-    // Abstract method
     public abstract void displayDetails();
 }
 
@@ -70,35 +78,26 @@ class ExpenseTracker {
         expenses = new ArrayList<>();
     }
 
-    // Add an expense
     public void addExpense(String category, double amount) {
-
         Expense expense = new Expense(category, amount);
-
         expenses.add(expense);
-
         System.out.println("Expense added successfully!");
     }
 
-    // Calculate total expenses
     public double calculateTotalExpenses() {
-
         double total = 0;
 
         for (Expense expense : expenses) {
-            total = total + expense.getAmount();
+            total += expense.getAmount();
         }
 
         return total;
     }
 
-    // Calculate savings
     public double calculateSavings() {
-
         return income.getAmount() - calculateTotalExpenses();
     }
 
-    // Calculate savings percentage
     public double calculateSavingsPercentage() {
 
         if (income.getAmount() == 0) {
@@ -108,7 +107,6 @@ class ExpenseTracker {
         return (calculateSavings() / income.getAmount()) * 100;
     }
 
-    // Display category-wise expenses
     public void showCategoryWiseExpenses() {
 
         HashMap<String, Double> categoryTotals = new HashMap<>();
@@ -119,12 +117,9 @@ class ExpenseTracker {
             double amount = expense.getAmount();
 
             if (categoryTotals.containsKey(category)) {
-
-                double oldAmount = categoryTotals.get(category);
-                categoryTotals.put(category, oldAmount + amount);
-
+                categoryTotals.put(category,
+                    categoryTotals.get(category) + amount);
             } else {
-
                 categoryTotals.put(category, amount);
             }
         }
@@ -132,13 +127,11 @@ class ExpenseTracker {
         System.out.println("\n--- CATEGORY-WISE EXPENSES ---");
 
         for (String category : categoryTotals.keySet()) {
-
             System.out.println(category + ": Rs. "
                     + categoryTotals.get(category));
         }
     }
 
-    // Display all transactions using polymorphism
     public void showAllTransactions() {
 
         ArrayList<Transaction> transactions = new ArrayList<>();
@@ -149,123 +142,199 @@ class ExpenseTracker {
             transactions.add(expense);
         }
 
-        System.out.println("\n--- ALL TRANSACTIONS ---");
-
         for (Transaction transaction : transactions) {
             transaction.displayDetails();
         }
     }
 
-    // Display monthly report
     public void showMonthlyReport() {
 
         System.out.println("\n===== MONTHLY EXPENSE REPORT =====");
 
-        System.out.println("Monthly Income: Rs. "
-                + income.getAmount());
-
-        System.out.println("Total Expenses: Rs. "
-                + calculateTotalExpenses());
-
-        System.out.println("Remaining Savings: Rs. "
-                + calculateSavings());
-
+        System.out.println("Monthly Income: Rs. " + income.getAmount());
+        System.out.println("Total Expenses: Rs. " + calculateTotalExpenses());
+        System.out.println("Remaining Savings: Rs. " + calculateSavings());
         System.out.println("Savings Percentage: "
                 + calculateSavingsPercentage() + "%");
 
         if (calculateSavings() < 0) {
-
             System.out.println("WARNING: Expenses exceed income!");
-
         } else {
-
             System.out.println("You are within your monthly income.");
         }
 
         showCategoryWiseExpenses();
+    }
+
+    public double getIncomeAmount() {
+        return income.getAmount();
+    }
+
+    public ArrayList<Expense> getExpenses() {
+        return new ArrayList<>(expenses);
     }
 }
 
 // MAIN CLASS
 public class Main {
 
-    public static void main(String[] args) {
+    static ExpenseTracker tracker;
+
+    public static void main(String[] args) throws Exception {
 
         Scanner sc = new Scanner(System.in);
 
         System.out.println("===== MONTHLY EXPENSE TRACKER =====");
 
-        // Enter monthly income
         System.out.print("Enter your monthly income: Rs. ");
         double amount = sc.nextDouble();
 
         Income income = new Income(amount);
+        tracker = new ExpenseTracker(income);
 
-        ExpenseTracker tracker = new ExpenseTracker(income);
+        HttpServer server = HttpServer.create(
+            new InetSocketAddress(8080), 0
+        );
 
-        int choice;
+        // OPEN WEBSITE
+        server.createContext("/", exchange -> {
 
-        do {
+            String path = exchange.getRequestURI().getPath();
 
-            System.out.println("\n1. Add Expense");
-            System.out.println("2. View All Transactions");
-            System.out.println("3. View Category-wise Expenses");
-            System.out.println("4. View Monthly Report");
-            System.out.println("5. Exit");
-
-            System.out.print("Enter your choice: ");
-            choice = sc.nextInt();
-
-            switch (choice) {
-
-                case 1:
-
-                    sc.nextLine();
-
-                    System.out.print("Enter expense category: ");
-                    String category = sc.nextLine();
-
-                    System.out.print("Enter expense amount: Rs. ");
-                    double expenseAmount = sc.nextDouble();
-
-                    if (expenseAmount > 0) {
-
-                        tracker.addExpense(category, expenseAmount);
-
-                    } else {
-
-                        System.out.println("Enter a valid amount!");
-                    }
-
-                    break;
-
-                case 2:
-
-                    tracker.showAllTransactions();
-                    break;
-
-                case 3:
-
-                    tracker.showCategoryWiseExpenses();
-                    break;
-
-                case 4:
-
-                    tracker.showMonthlyReport();
-                    break;
-
-                case 5:
-
-                    System.out.println("Thank you for using the tracker!");
-                    break;
-
-                default:
-
-                    System.out.println("Invalid choice!");
+            if (path.equals("/")) {
+                path = "/index.html";
             }
 
-        } while (choice != 5);
+            try {
 
-        sc.close();
+                byte[] data = Files.readAllBytes(
+                    Paths.get("." + path)
+                );
+
+                String type = "text/plain; charset=UTF-8";
+
+                if (path.endsWith(".html")) {
+                    type = "text/html; charset=UTF-8";
+                } else if (path.endsWith(".css")) {
+                    type = "text/css; charset=UTF-8";
+                } else if (path.endsWith(".js")) {
+                    type = "application/javascript";
+                }
+
+                exchange.getResponseHeaders().set(
+                    "Content-Type", type
+                );
+
+                exchange.sendResponseHeaders(200, data.length);
+                exchange.getResponseBody().write(data);
+                exchange.close();
+
+            } catch (Exception e) {
+
+                byte[] data = "File not found".getBytes();
+
+                exchange.sendResponseHeaders(404, data.length);
+                exchange.getResponseBody().write(data);
+                exchange.close();
+            }
+        });
+
+        // SEND REPORT TO WEBSITE
+        server.createContext("/api/report", exchange -> {
+
+            StringBuilder json = new StringBuilder();
+
+            json.append("{");
+            json.append("\"income\":").append(tracker.getIncomeAmount()).append(",");
+            json.append("\"totalExpenses\":").append(tracker.calculateTotalExpenses()).append(",");
+            json.append("\"savings\":").append(tracker.calculateSavings()).append(",");
+            json.append("\"percentage\":").append(tracker.calculateSavingsPercentage()).append(",");
+            json.append("\"expenses\":[");
+
+            ArrayList<Expense> expenses = tracker.getExpenses();
+
+            for (int i = 0; i < expenses.size(); i++) {
+
+                Expense e = expenses.get(i);
+
+                json.append("{\"category\":\"")
+                    .append(e.getCategory()
+                    .replace("\\", "\\\\")
+                    .replace("\"", "\\\""))
+                    .append("\",\"amount\":")
+                    .append(e.getAmount()).append("}");
+
+                if (i < expenses.size() - 1) {
+                    json.append(",");
+                }
+            }
+
+            json.append("]}");
+
+            sendResponse(exchange, json.toString());
+        });
+
+        // RECEIVE EXPENSE FROM WEBSITE
+        server.createContext("/api/expense", exchange -> {
+
+            String body = new String(
+                exchange.getRequestBody().readAllBytes(),
+                StandardCharsets.UTF_8
+            );
+
+            String category = "";
+            double expenseAmount = 0;
+
+            for (String pair : body.split("&")) {
+
+                String[] parts = pair.split("=", 2);
+
+                if (parts.length == 2) {
+
+                    String key = URLDecoder.decode(parts[0], "UTF-8");
+                    String value = URLDecoder.decode(parts[1], "UTF-8");
+
+                    if (key.equals("category")) {
+                        category = value;
+                    }
+
+                    if (key.equals("amount")) {
+                        expenseAmount = Double.parseDouble(value);
+                    }
+                }
+            }
+
+            if (category.trim().isEmpty() || expenseAmount <= 0) {
+                sendResponse(exchange, "{\"error\":\"Invalid expense\"}");
+                return;
+            }
+
+            tracker.addExpense(category, expenseAmount);
+
+            sendResponse(exchange, "{\"message\":\"Expense added\"}");
+        });
+
+        server.start();
+
+        System.out.println("Website running at http://localhost:8080");
+        System.out.println("Keep this terminal open!");
+
+    }
+
+    // SEND DATA TO WEBSITE
+    public static void sendResponse(
+        HttpExchange exchange, String response
+    ) throws IOException {
+
+        byte[] data = response.getBytes(StandardCharsets.UTF_8);
+
+        exchange.getResponseHeaders().set(
+            "Content-Type", "application/json"
+        );
+
+        exchange.sendResponseHeaders(200, data.length);
+
+        exchange.getResponseBody().write(data);
+        exchange.close();
     }
 }
